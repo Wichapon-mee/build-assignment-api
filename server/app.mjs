@@ -18,7 +18,7 @@ app.get("/test-db", async (req, res) => {
   }
 });
 
-// // Read all
+// Read all
 app.get("/users", async (req, res) => {
   try {
     const result = await connectionPool.query(`
@@ -46,6 +46,166 @@ app.get("/users", async (req, res) => {
     });
   }
 });
+
+// Read by id
+app.get("/users/:id", async (req, res) => {
+  const { id } = req.params;
+  const result = await connectionPool.query(`
+    SELECT * FROM users WHERE user_id = $1
+  `, [id]);
+  return res.status(200).json({
+    message: "Get user by id successfully",
+    user: result.rows[0],
+  });
+});
+
+// Read all assignments
+app.get("/assignments", async (req, res) => {
+  try {
+    const result = await connectionPool.query(`
+      SELECT 
+      assignment_id,
+      title,
+      content,
+      category,
+      length,
+      user_id,
+      status,
+      created_at,
+      updated_at,
+      published_at
+    FROM assignments
+    ORDER BY assignment_id ASC
+    `);
+
+    const formattedData = result.rows.map((item, index) => ({
+      [`assignment_data_${index + 1}`]: item,
+    }));
+
+    return res.status(200).json({
+      data: formattedData,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      message: "Server could not read assignment because database connection failed",
+    });
+  }
+});
+
+// Read assignment by id
+app.get("/assignments/:assignmentId", async (req, res) => {
+  const { assignmentId } = req.params;
+
+  try {
+    const result = await connectionPool.query(
+      `
+      SELECT 
+        assignment_id,
+        title,
+        content,
+        category,
+        length,
+        user_id,
+        status,
+        created_at,
+        updated_at,
+        published_at
+      FROM assignments
+      WHERE assignment_id = $1
+      `,
+      [assignmentId]
+    );
+
+    // ไม่เจอข้อมูล → 404
+    if (result.rows.length === 0) {
+      return res.status(404).json({
+        message: "Server could not find a requested assignment",
+      });
+    }
+
+    // เจอข้อมูล → 200
+    return res.status(200).json({
+      data: {
+        assignment_data_1: result.rows[0],
+      },
+    });
+  } catch (error) {
+    return res.status(500).json({
+      message: "Server could not read assignment because database connection failed",
+    });
+  }
+});
+
+// Update assignment by id
+app.put("/assignments/:assignmentId", async (req, res) => {
+  const { assignmentId } = req.params;
+  const { title, content, category } = req.body;
+
+  try {
+    const result = await connectionPool.query(
+      `
+      UPDATE assignments
+      SET
+        title = $1,
+        content = $2,
+        category = $3,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE assignment_id = $4
+      RETURNING assignment_id
+      `,
+      [title, content, category, assignmentId]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({
+        message: "Server could not find a requested assignment to update",
+      });
+    }
+
+    return res.status(200).json({
+      message: "Updated assignment successfully",
+    });
+  } catch (error) {
+    console.error("Update assignment failed:", error);
+
+    return res.status(500).json({
+      message: "Server could not update assignment because database connection failed",
+    });
+  }
+});
+
+// Delete assignment by id
+app.delete("/assignments/:assignmentId", async (req, res) => {
+  const { assignmentId } = req.params;
+
+  try {
+    const result = await connectionPool.query(
+      `
+      DELETE FROM assignments
+      WHERE assignment_id = $1
+      RETURNING assignment_id
+      `,
+      [assignmentId]
+    );
+
+    if (result.rowCount === 0) {
+      return res.status(404).json({
+        message: "Server could not find a requested assignment to delete",
+      });
+    }
+
+    return res.status(200).json({
+      message: "Deleted assignment successfully",
+    });
+  } catch (error) {
+    console.error("Delete assignment failed:", error);
+
+    return res.status(500).json({
+      message: "Server could not delete assignment because database connection failed",
+    });
+  }
+});
+
 
 // Create a new assignment
 app.post("/assignments", async (req, res) => {
